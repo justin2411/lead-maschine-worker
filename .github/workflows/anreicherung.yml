@@ -5,8 +5,7 @@ name: anreicherung
 # über alle Suchläufe — Justin, 31.08.2026).
 # Der automatische Stapel nach jedem Suchlauf steckt in suchlauf.yml.
 #
-# Secrets: APP_URL, WORKER_TOKEN (Pflicht) · ANTHROPIC_API_KEY (optional,
-# Module 7+10 — ohne Key laufen die Regeln allein) · LEADKERN_TOKEN
+# Secrets: APP_URL, WORKER_TOKEN (Pflicht) · LEADKERN_TOKEN
 # (nur nötig, solange justin2411/leadkern privat ist).
 on:
   workflow_dispatch:
@@ -57,7 +56,6 @@ jobs:
         env:
           APP_URL: ${{ secrets.APP_URL }}
           WORKER_TOKEN: ${{ secrets.WORKER_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANREICHERUNG_MAX_PRO_LAUF: ${{ vars.ANREICHERUNG_MAX_PRO_LAUF }}
         run: |
           python worker/anreicherung.py \
