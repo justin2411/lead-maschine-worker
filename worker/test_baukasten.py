@@ -40,3 +40,21 @@ praxis = "impressum anna muster, heilpraktikerin, kontakt: anna@agtcm-therapeut.
 assert not anbieter_seite(praxis, "https://praxis.agtcm-therapeut.de/")
 assert treffer("praxis muster" + " " * 200 + "webdesign triple-i gmbh", "https://praxis.agtcm-therapeut.de/") == []
 print("ok agtcm")
+
+# D-350: fotograf.de (Kita- und Familienfotografen, eigenes Impressum je Fotograf)
+FD = "https://anna-muster.fotograf.de/"
+assert berufs_baukasten(FD) == "fotograf.de"
+assert berufs_baukasten("anna-muster.fotograf.de") == "fotograf.de"
+for w in ("https://fotograf.de/", "https://www.fotograf.de/", "https://kita-fotograf.de/", "https://xfotograf.de/"):
+    assert berufs_baukasten(w) is None, w
+assert BERUFS_BAUKASTEN["fotograf.de"] == "Familienfotograf"
+shop = "impressum fotografen online service gmbh hausvogteiplatz 12 10117 berlin geschaeftsfuehrer: max muster hrb 123456 b"
+assert anbieter_seite(shop, FD)
+assert anbieter_seite("impressum gotphoto " + shop, FD)
+assert not anbieter_seite(shop, "https://fotografin-muster.de/")
+fotografin = "impressum anna muster fotografie, inh. anna muster, musterweg 2, 12345 musterstadt " + "x " * 200
+assert not anbieter_seite(fotografin + "shop: fotografen online service gmbh", FD)
+assert treffer(shop, FD) == []
+assert treffer(shop, "https://fotografin-muster.de/") == ["gmbh", "hrb 1"]
+assert treffer("anna muster fotografie gmbh" + " " * 200 + "shop betrieben von gotphoto (fotografen online service gmbh)", FD) == ["gmbh"]
+print("ok fotograf.de")
