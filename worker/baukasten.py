@@ -2,7 +2,9 @@
 Berufs-Baukästen (D-274 / D-276): Mini-Homepage-Anbieter eines Berufs, bei denen
 jede Unterdomain die Seite einer Solo-Selbstständigen ist (hebamio.de → Hebamme,
 `name.hebamio.de`; seit D-277 agtcm-therapeut.de → Heilpraktiker, Praxis-Seiten aus
-dem Website-Projekt des TCM-Verbands AGTCM e.V.).
+dem Website-Projekt des TCM-Verbands AGTCM e.V.; seit D-350 fotograf.de →
+Familienfotograf, Kita- und Familienfotografen, Shop-Software der Fotografen Online
+Service GmbH/GotPhoto, Berlin).
 
 Gemeinsame Quelle für den Sammler (CRM-Repo, `server/commoncrawl/sammler.py`,
 importiert über WORKER_DIR) und die Worker hier (Prüfung, Anreicherung). Neue
@@ -18,7 +20,11 @@ from __future__ import annotations
 import re
 import urllib.parse
 
-BERUFS_BAUKASTEN = {"hebamio.de": "Hebamme", "agtcm-therapeut.de": "Heilpraktiker"}
+BERUFS_BAUKASTEN = {
+    "hebamio.de": "Hebamme",
+    "agtcm-therapeut.de": "Heilpraktiker",
+    "fotograf.de": "Familienfotograf",  # D-350, Freigabe 13.12.2026
+}
 
 # Erkennungszeichen des Anbieters (Text nach _norm: klein, Umlaute ausgeschrieben).
 BAUKASTEN_ANBIETER = {
@@ -26,6 +32,9 @@ BAUKASTEN_ANBIETER = {
     # D-277: Verband/Agentur, nie die Praxis-Mailadressen name@agtcm-therapeut.de
     "agtcm-therapeut.de": re.compile(r"agtcm\s+e\.\s*v\.|\(agtcm\)|arbeitsgemeinschaft\s+fu?e?r\s+klassische\s+akupunktur"
                                      r"|triple-i|therapeuten-website-projekt", re.I),
+    # D-350: Shop-Impressum der Plattform (Fotografen Online Service GmbH, GotPhoto,
+    # Hausvogteiplatz 12, Berlin). Jeder Fotograf hat daneben ein eigenes Impressum.
+    "fotograf.de": re.compile(r"fotografen\s+online\s+service|gotphoto|hausvogteiplatz\s+12\b", re.I),
 }
 # Ein Rechtsform-Treffer so nah an einem Anbieter-Zeichen gehört zum Anbieter.
 ANBIETER_ABSTAND = 80
