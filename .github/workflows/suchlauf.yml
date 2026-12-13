@@ -134,7 +134,6 @@ jobs:
         env:
           APP_URL: ${{ secrets.APP_URL }}
           WORKER_TOKEN: ${{ secrets.WORKER_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANREICHERUNG_MAX_PRO_LAUF: ${{ vars.ANREICHERUNG_MAX_PRO_LAUF }}
         run: |
           # Sparmodus-Läufe tragen mehrere suchlauf_ids (Komma) — je ID ein Stapel.

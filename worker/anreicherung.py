@@ -15,10 +15,10 @@ Module (Umsetzungsplan §4, angewendet auf Fabrik 2):
   4  Website-Finder          DuckDuckGo-HTML-Suche, nur wenn Website fehlt
   5  URL-Checker             leadkern.web.url_pruefen (Titel muss passen)
   6  Website-Auslesen        Impressum-/Kontakt-Seite laden (max. 5 Seiten, 10 s)
-  7  KI-Analyse              Claude-API (ANTHROPIC_API_KEY) — ohne Key übersprungen
+  7  KI-Analyse              ENTFERNT (D-255: keine KI im Worker)
   8  E-Mail-Validierung      leadkern.email.validieren (MX, generisch markieren)
   9  Zweitquellen-Abgleich   Impressum-Telefon vs. Quellen-Telefon -> Konflikt
-  10 Finale Validierung      KI-Gesamtbild -> Ampel; ohne Key: Regel-Ampel
+  10 Finale Validierung      Regel-Ampel (Kontakt + Telefon + keine Konflikte)
 
 Fehlerverhalten: Modul-Fehler bricht die Kette NICHT ab (außer Modul 2),
 sondern steht im Modul-Status. Jede Anreicherung ist wiederholbar.
@@ -121,7 +121,8 @@ class App:
                   {"suchlauf_id": suchlauf_id, "anreicherung_status": status, "zaehler": zaehler})
 
 
-# ── KI-Anbindung (Modul 7 + 10) — ohne Key sauber übersprungen ───────
+# ── KI-Anbindung — die Anreicherung selbst nutzt sie nicht mehr (D-255);
+# brave_suche.py und verbaende.py importieren sie noch von hier ─────────
 _ki_lock = threading.Lock()
 KI_CALLS = {"n": 0}  # Kostenanzeige (D-088): jede Abfrage zählt
 # Seit 06.09.2026 antwortete die API auf JEDEN Aufruf mit HTTP 400 (27.043
@@ -311,7 +312,6 @@ def kette(firma: dict) -> dict:
                         break
             if impressum:
                 module["6_website_auslesen"] = "ok"
-                module["7_ki_analyse"] = "ok" if os.environ.get("ANTHROPIC_API_KEY") else "uebersprungen (kein Key)"
                 if impressum.get("nachname"):
                     kontakte.append({
                         "name": f'{impressum.get("vorname", "")} {impressum["nachname"]}'.strip(),
@@ -366,34 +366,8 @@ def kette(firma: dict) -> dict:
         except Exception as ex:  # noqa: BLE001
             module["6b_namensfinder"] = f"fehler: {ex}"
 
-    # 6c · KI-Nachschlag NUR wenn Regeln und Lexikon leer blieben — spart
-    # rund zwei Drittel der KI-Aufrufe (Sparmodus, Justin 12.09.2026:
-    # Guthaben knapp). Nimmt die schon geladenen Impressum-/Kontakt-Seiten.
-    # 13.09.2026 (Welle 26): Bei 40 % der lebenden Websites fand Modul 6 keine
-    # Impressum-Seite, der Lexikon-Finder (6b) lud aber Start-/Kontakt-Seiten —
-    # die landen jetzt ebenfalls in seiten_html, Impressum-artige URLs zuerst.
-    if website and web_lebt is not False and seiten_html and not any(k.get("name") for k in kontakte) \
-       and os.environ.get("ANTHROPIC_API_KEY") and not KI_STATUS["aus"]:
-        try:
-            def _ki_rang(url: str) -> int:
-                u = url.lower()
-                return 0 if re.search(r"impressum|imprint|kontakt|contact|ueber|über|about|team|profil", u) else 1
-            for url, html in sorted(seiten_html.items(), key=lambda e: _ki_rang(e[0]))[:2]:
-                imp_ki = web.impressum_auslesen(html, ki_abfrage=ki_abfrage)
-                if imp_ki.get("nachname"):
-                    kontakte.append({
-                        "name": f'{imp_ki.get("vorname", "")} {imp_ki["nachname"]}'.strip(),
-                        "rolle": imp_ki.get("rolle") or "", "email": imp_ki.get("email") or "",
-                        "telefon": imp_ki.get("telefon") or "", "quelle": "impressum",
-                    })
-                    if imp_ki.get("email") and not email_alt and not felder.get("email"):
-                        felder["email"] = imp_ki["email"]
-                    module["6c_ki_name"] = "ok"
-                    break
-            module.setdefault("6c_ki_name", "kein Name")
-        except Exception as ex:  # noqa: BLE001
-            module["6c_ki_name"] = f"fehler: {ex}"
-    module.setdefault("7_ki_analyse", "uebersprungen")
+    # 6c · KI-Nachschlag entfernt (D-255: keine KI im Sammler oder Worker). Bleiben
+    # Regeln und Lexikon-Finder ohne Namen, bleibt der Lead ohne Ansprechperson.
     module["9_zweitquellen"] = "konflikt" if konflikte else "ok"
 
     # 8 · E-Mail-Validierung
@@ -442,47 +416,11 @@ def abschluss(module, diff, felder, kontakte, konflikte, verworfen_grund, start,
         ampel = "rot"
         module["10_final"] = "verworfen"
     else:
-        ki = None
-        # Sparmodus (12.09.2026): Die KI-Ampel kostete einen Aufruf je Firma und
-        # lieferte fast nur „gelb". Die Übernahme entscheidet ohnehin nach
-        # Name + Telefon (Pool-Regeln). Nur mit ANREICHERUNG_KI_AMPEL=1 aktiv.
-        if os.environ.get("ANTHROPIC_API_KEY") and os.environ.get("ANREICHERUNG_KI_AMPEL", "0") == "1":
-            try:
-                ki = ki_abfrage(
-                    "Du prüfst einen angereicherten Firmen-Lead (deutsche Solo-/Kleinbetriebe, "
-                    "Zielgruppe Altersvorsorge-Beratung). Gib NUR JSON zurück: "
-                    '{"ampel": "gruen"|"gelb"|"rot", "grund": "..."}. '
-                    "gruen = Daten stimmig und übernehmbar. "
-                    "gelb = Lücken oder Konflikte, bitte von Hand sichten — auch SPÄRLICHE "
-                    "Daten (nur Name+Telefon+Ort, keine Website) sind gelb, nicht rot: "
-                    "Kleinbetriebe haben oft keinen Webauftritt. "
-                    "rot = NUR bei aktiven Widersprüchen oder klaren Fehl-Treffern "
-                    "(z. B. Name ist eine Einrichtung/Kette, Telefon passt sicher nicht, "
-                    "Daten wirken erfunden).\n\nDaten:\n" + json.dumps({
-                        "firma": {k: firma.get(k) for k in ("name", "plz", "ort", "telefon", "website", "email", "branche")},
-                        "neue_felder": felder, "kontakte": kontakte,
-                        "konflikte": konflikte, "diff": {k: v for k, v in diff.items() if k != "url_pruefung"},
-                    }, ensure_ascii=False))
-            except Exception as ex:  # noqa: BLE001
-                module["10_final"] = f"ki_fehler: {ex}"
-        elif KI_STATUS["aus"]:
-            module["ki"] = f"aus: {KI_STATUS['grund'][:120]}"
-        if ki and ki.get("ampel") in ("gruen", "gelb", "rot"):
-            ampel = ki["ampel"]
-            diff["ampel_grund"] = str(ki.get("grund") or "")[:300]
-            module["10_final"] = "ok (ki)"
-            # Harter Riegel gegen zu strenge KI: rot NUR bei echtem Konflikt.
-            # Datenarmut (Karten-/Verzeichniseintrag ohne Website) ist KEIN
-            # Grund für „unglaubwürdig" — sonst versteckt die Ampel echte
-            # Betriebe. Ohne Konflikt wird KI-rot auf gelb (sichten) gedeckelt.
-            if ampel == "rot" and not konflikte:
-                ampel = "gelb"
-                module["10_final"] = "ok (ki, rot->gelb gedeckelt: kein Konflikt)"
-        else:
-            # Regel-Ampel ohne KI: Kontakt + Telefon + keine Konflikte = grün
-            telefon_da = bool(felder.get("telefon") or firma.get("telefon"))
-            ampel = "gruen" if (kontakte and telefon_da and not konflikte) else "gelb"
-            module.setdefault("10_final", "ok (regeln)")
+        # Regel-Ampel (D-255: die KI-Ampel ist entfernt)
+        # Kontakt + Telefon + keine Konflikte = grün, sonst gelb (sichten)
+        telefon_da = bool(felder.get("telefon") or firma.get("telefon"))
+        ampel = "gruen" if (kontakte and telefon_da and not konflikte) else "gelb"
+        module.setdefault("10_final", "ok (regeln)")
     return {
         "firma_id": firma["id"],
         "modul_status": module,
@@ -561,7 +499,6 @@ def main() -> int:
                 zaehler["verworfen"] += 1
             elif ergebnis["ampel"] in zaehler:
                 zaehler[ergebnis["ampel"]] += 1
-            zaehler["ki_calls"] = KI_CALLS["n"]
             if zaehler["fertig"] % MELDE_TAKT == 0:
                 app.status(args.suchlauf_id, "laeuft", dict(zaehler))
                 log(f"  {zaehler['fertig']}/{zaehler['gesamt']} … "
@@ -570,10 +507,8 @@ def main() -> int:
     try:
         with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
             list(pool.map(bearbeite, firmen))
-        zaehler["ki_calls"] = KI_CALLS["n"]
         app.status(args.suchlauf_id, "fertig", zaehler)
-        log(f"Anreicherung fertig: {json.dumps(zaehler)} "
-            f"(KI-Kosten grob: ~{KI_CALLS['n'] * 0.25:.0f} Cent)")
+        log(f"Anreicherung fertig: {json.dumps(zaehler)}")
         # Kette: ist noch etwas offen? (eine billige Abfrage, limit 1)
         try:
             rest_melden(len(app.arbeit(args.suchlauf_id, args.firma_id, 1, args.branche)))
